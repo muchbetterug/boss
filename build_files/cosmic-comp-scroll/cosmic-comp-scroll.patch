@@ -1,8 +1,18 @@
 diff --git a/src/input/actions.rs b/src/input/actions.rs
-index 6015ff85..d1a31ed4 100644
+index 6015ff85..fc26a217 100644
 --- a/src/input/actions.rs
 +++ b/src/input/actions.rs
-@@ -142,6 +142,7 @@ impl State {
+@@ -40,6 +40,9 @@ fn propagate_by_default(action: &shortcuts::Action) -> bool {
+     )
+ }
+ 
++/// Merkwort für Super+ö (Scroll-Streifen: alle Spalten externer Bildschirme auf ein Drittel).
++pub const STRIP_RESET_COMMAND: &str = "cosmic-comp-scroll:spalten-drittel";
++
+ impl State {
+     pub fn handle_action(
+         &mut self,
+@@ -142,6 +145,7 @@ impl State {
                      &mut self.common.workspace_state.update(),
                  );
              }
@@ -10,7 +20,7 @@ index 6015ff85..d1a31ed4 100644
          }
      }
  
-@@ -806,6 +807,7 @@ impl State {
+@@ -806,6 +810,7 @@ impl State {
                      FocusResult::Handled => {}
                      FocusResult::Some(target) => {
                          Shell::set_focus(self, Some(&target), seat, None, true);
@@ -18,7 +28,7 @@ index 6015ff85..d1a31ed4 100644
                      }
                  }
              }
-@@ -863,10 +865,12 @@ impl State {
+@@ -863,10 +868,12 @@ impl State {
                      }
                      MoveResult::ShiftFocus(shift) => {
                          Shell::set_focus(self, Some(&shift), seat, None, true);
@@ -31,7 +41,15 @@ index 6015ff85..d1a31ed4 100644
                          let workspace = shell.active_space(&current_output).unwrap();
                          if let Some(FocusTarget::Window(focused_window)) =
                              workspace.focus_stack.get(seat).last()
-@@ -1050,6 +1054,30 @@ impl State {
+@@ -1047,9 +1054,38 @@ impl State {
+                 }
+             }
+ 
++            // Super+ö steht in der Kürzel-Datei als Spawn mit diesem Merkwort; der Fork
++            // erledigt es selbst, statt einen Befehl zu starten.
++            Action::Spawn(command) if command.trim() == STRIP_RESET_COMMAND => {
++                self.common.shell.write().reset_strip_columns(seat);
++            }
              Action::Spawn(command) => self.spawn_command(command),
  
              x @ Action::ZoomIn | x @ Action::ZoomOut => {
@@ -224,7 +242,7 @@ index c6f202cf..3cbcecfb 100644
              } else {
                  return true;
 diff --git a/src/shell/layout/tiling/mod.rs b/src/shell/layout/tiling/mod.rs
-index 20e11b71..69625a13 100644
+index 20e11b71..ef2b67c9 100644
 --- a/src/shell/layout/tiling/mod.rs
 +++ b/src/shell/layout/tiling/mod.rs
 @@ -84,6 +84,99 @@ pub const MINIMIZE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
@@ -983,7 +1001,7 @@ index 20e11b71..69625a13 100644
                  node_id = group_id.clone();
                  continue;
              };
-@@ -2619,6 +3247,86 @@ impl TilingLayout {
+@@ -2619,6 +3247,134 @@ impl TilingLayout {
          true
      }
  
@@ -1067,10 +1085,58 @@ index 20e11b71..69625a13 100644
 +        true
 +    }
 +
++    /// Super+ö: auf einem externen Bildschirm jede Spalte des Streifens zurück auf die
++    /// Standardbreite eines neuen Fensters (ein Drittel). `false`, wenn sich nichts ändert.
++    pub fn reset_strip_columns(&mut self) -> bool {
++        if self.output.is_internal() {
++            return false;
++        }
++        let gaps = self.gaps();
++        let column_w = (self.strip_viewport().size.w / STRIP_COLUMNS_PER_SCREEN).max(360);
++
++        let mut tree = self.queue.trees.back().unwrap().0.copy_clone();
++        let Some(root_id) = tree.root_node_id().cloned() else {
++            return false;
++        };
++        let data = tree.get_mut(&root_id).unwrap().data_mut();
++        let changed = data.is_strip()
++            && match data {
++                Data::Group { sizes, .. } => {
++                    let changed = sizes.iter().any(|w| *w != column_w);
++                    sizes.iter_mut().for_each(|w| *w = column_w);
++                    changed
++                }
++                _ => false,
++            };
++        if !changed {
++            return false;
++        }
++        let blocker = TilingLayout::update_positions(&self.output, &mut tree, gaps);
++        self.queue.push_tree(tree, ANIMATION_DURATION, blocker);
++
++        // Ist der Streifen schmaler geworden, rückt er weich nach, statt rechts eine Lücke zu
++        // lassen, solange links noch Spalten außerhalb des Ausschnitts liegen.
++        let tree = &self.queue.trees.back().unwrap().0;
++        if let Some(geo) = tree
++            .root_node_id()
++            .and_then(|id| tree.get(id).ok())
++            .map(|node| *node.data().geometry())
++        {
++            let viewport = self.strip_viewport();
++            let gap_right = (viewport.loc.x + viewport.size.w) - (geo.loc.x + geo.size.w);
++            let hidden_left = viewport.loc.x - geo.loc.x;
++            if gap_right > 0 && hidden_left > 0 {
++                let dx = -gap_right.min(hidden_left);
++                self.animate_strip(None, dx as f64, STRIP_SCROLL_DURATION, StripEasing::Gentle);
++            }
++        }
++        true
++    }
++
      pub fn stacking_indicator(&self) -> Option<Rectangle<i32, Local>> {
          if let Some(TargetZone::WindowStack(_, geo)) =
              self.last_overview_hover.as_ref().map(|(_, zone)| zone)
-@@ -2791,6 +3499,7 @@ impl TilingLayout {
+@@ -2791,6 +3547,7 @@ impl TilingLayout {
                      &mut tree,
                      window.clone(),
                      &self.output,
@@ -1078,7 +1144,7 @@ index 20e11b71..69625a13 100644
                      None,
                      None,
                      None,
-@@ -3000,7 +3709,7 @@ impl TilingLayout {
+@@ -3000,7 +3757,7 @@ impl TilingLayout {
          tree: &mut Tree<Data>,
          gaps: (i32, i32),
      ) -> Option<TilingBlocker> {
@@ -1087,7 +1153,7 @@ index 20e11b71..69625a13 100644
              let mut configures = Vec::new();
  
              let (outer, inner) = gaps;
-@@ -3009,19 +3718,21 @@ impl TilingLayout {
+@@ -3009,19 +3766,21 @@ impl TilingLayout {
              geo.loc.y += outer;
              geo.size.w -= outer * 2;
              geo.size.h -= outer * 2;
@@ -1112,7 +1178,7 @@ index 20e11b71..69625a13 100644
                      // RemoveBehavior::LiftChildren sadly does not what we want: lifting them into the same place.
                      // So we need to fix that manually..
                      let idx = node.parent().cloned().map(|parent_id| {
-@@ -3429,9 +4140,13 @@ impl TilingLayout {
+@@ -3429,9 +4188,13 @@ impl TilingLayout {
              overview.active_trigger(),
              Some(Trigger::Pointer(_) | Trigger::Touch(_) | Trigger::Tool(_, _))
          ) {
@@ -1129,7 +1195,7 @@ index 20e11b71..69625a13 100644
              let geometries = geometries_for_groupview(
                  tree,
                  Option::<&mut GlowRenderer>::None,
-@@ -4043,6 +4758,7 @@ impl TilingLayout {
+@@ -4043,6 +4806,7 @@ impl TilingLayout {
      {
          let output_scale = self.output.current_scale().fractional_scale();
  
@@ -1137,7 +1203,7 @@ index 20e11b71..69625a13 100644
          let (target_tree, duration, _) = if self.queue.animation_start.is_some() {
              self.queue
                  .trees
-@@ -4209,6 +4925,7 @@ impl TilingLayout {
+@@ -4209,6 +4973,7 @@ impl TilingLayout {
      {
          let output_scale = self.output.current_scale().fractional_scale();
  
@@ -1146,7 +1212,7 @@ index 20e11b71..69625a13 100644
              self.queue
                  .trees
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index 108307b1..abf33b94 100644
+index 108307b1..0951a4a7 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
 @@ -1932,6 +1932,56 @@ impl Shell {
@@ -1261,7 +1327,7 @@ index 108307b1..abf33b94 100644
          {
              // TODO: enforce focus stealing prevention by also checking the same rules as for the else case.
              Some(KeyboardFocusTarget::from(mapped.clone()))
-@@ -4803,6 +4881,25 @@ impl Shell {
+@@ -4803,6 +4881,37 @@ impl Shell {
          Some((grab, Focus::Clear))
      }
  
@@ -1282,6 +1348,18 @@ index 108307b1..abf33b94 100644
 +            return false;
 +        };
 +        workspace.tiling_layer.resize_strip_column(&focused, grow)
++    }
++
++    /// Super+ö: auf allen Arbeitsflächen externer Bildschirme jede Spalte zurück auf ein
++    /// Drittel der Breite; das Fenster mit Fokus bleibt danach ganz sichtbar.
++    pub fn reset_strip_columns(&mut self, seat: &Seat<State>) {
++        let mut changed = false;
++        for workspace in self.workspaces.spaces_mut() {
++            changed |= workspace.tiling_layer.reset_strip_columns();
++        }
++        if changed {
++            self.scroll_strip_to_focus(seat);
++        }
 +    }
 +
      pub fn resize(&mut self, seat: &Seat<State>, direction: ResizeDirection, edge: ResizeEdge) {
