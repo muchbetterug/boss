@@ -45,6 +45,8 @@ COSMIC_PKGS=(
   cosmic-player # liefert com.system76.CosmicPlayer.desktop; cosmic-mimeapps.list aus
                 # cosmic-session zeigt alle video/*-Typen darauf, ohne das Paket zu ziehen
   cosmic-monitor # Systemmonitor; nicht Teil von cosmic-session
+  fuse-sshfs # KDE-Connect-Applet (Flatpak io.github.hepp3n.kdeconnect) hängt das Handy
+             # per "flatpak-spawn --host sshfs" unter ~/KDE Connect/<Gerät> ein
   xdg-desktop-portal-cosmic
 )
 
