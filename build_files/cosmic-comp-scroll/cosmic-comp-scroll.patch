@@ -94,7 +94,7 @@ index 6c9c2f38..c6beb4dd 100644
  
  #[derive(Debug, Clone)]
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index d51dd8a6..e3fc17ed 100644
+index 496fa076..28f5b701 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
 @@ -97,6 +97,13 @@ pub mod actions;
@@ -111,7 +111,7 @@ index d51dd8a6..e3fc17ed 100644
  /// Identifies the input backend instance an event came from, used to disambiguate device ids
  /// (which are only unique within a single backend instance, see
  /// [`smithay::backend::input::Device::id`]).
-@@ -1117,7 +1124,46 @@ impl State {
+@@ -1113,7 +1120,46 @@ impl State {
                      self.common.idle_notifier_state.notify_activity(&seat);
                      notify_cursor_activity(self, &seat, PointerEventKind::Other);
  
@@ -159,9 +159,9 @@ index d51dd8a6..e3fc17ed 100644
                          && self
                              .common
                              .config
-@@ -1248,7 +1294,12 @@ impl State {
-                                 natural_scroll = natural;
-                             }
+@@ -1245,7 +1291,12 @@ impl State {
+                                 true
+                             };
                              activate_action = match gesture_state.fingers {
 -                                3 => None, // TODO: 3 finger gestures
 +                                3 => match gesture_state.direction {
@@ -173,7 +173,7 @@ index d51dd8a6..e3fc17ed 100644
                                  4 => {
                                      if self.common.config.cosmic_conf.workspaces.workspace_layout
                                          == WorkspaceLayout::Horizontal
-@@ -1305,6 +1356,14 @@ impl State {
+@@ -1302,6 +1353,14 @@ impl State {
                                      matches!(x, SwipeAction::NextWorkspace),
                                  )
                              }
@@ -188,7 +188,7 @@ index d51dd8a6..e3fc17ed 100644
                              _ => {}
                          }
                      } else {
-@@ -1351,6 +1410,12 @@ impl State {
+@@ -1348,6 +1407,12 @@ impl State {
                                      &mut self.common.workspace_state.update(),
                                  );
                              }
@@ -242,7 +242,7 @@ index c6f202cf..3cbcecfb 100644
              } else {
                  return true;
 diff --git a/src/shell/layout/tiling/mod.rs b/src/shell/layout/tiling/mod.rs
-index 20e11b71..ef2b67c9 100644
+index 12f7e40a..6006d915 100644
 --- a/src/shell/layout/tiling/mod.rs
 +++ b/src/shell/layout/tiling/mod.rs
 @@ -84,6 +84,99 @@ pub const MINIMIZE_ANIMATION_DURATION: Duration = Duration::from_millis(320);
@@ -418,7 +418,7 @@ index 20e11b71..ef2b67c9 100644
      }
  
      pub fn remap<'a>(
-@@ -549,11 +671,30 @@ impl TilingLayout {
+@@ -552,11 +674,30 @@ impl TilingLayout {
          tree: &mut Tree<Data>,
          window: impl Into<CosmicMapped>,
          output: &Output,
@@ -449,7 +449,7 @@ index 20e11b71..ef2b67c9 100644
          let new_window = Node::new(Data::Mapped {
              mapped: window.clone(),
              last_geometry: Rectangle::from_size((100, 100).into()),
-@@ -581,6 +722,37 @@ impl TilingLayout {
+@@ -584,6 +725,37 @@ impl TilingLayout {
              } else {
                  tree.insert(new_window, InsertBehavior::AsRoot).unwrap()
              }
@@ -487,7 +487,7 @@ index 20e11b71..ef2b67c9 100644
          } else if let Some(ref node_id) = node {
              let orientation = {
                  let window_size = tree.get(node_id).unwrap().data().geometry().size;
-@@ -615,6 +787,426 @@ impl TilingLayout {
+@@ -618,6 +790,426 @@ impl TilingLayout {
          *window.tiling_node_id.lock().unwrap() = Some(window_id);
      }
  
@@ -914,7 +914,7 @@ index 20e11b71..ef2b67c9 100644
      pub fn replace_window(&mut self, old: &CosmicMapped, new: &CosmicMapped) {
          let gaps = self.gaps();
          let Some(old_id) = old.tiling_node_id.lock().unwrap().clone() else {
-@@ -1326,7 +1918,8 @@ impl TilingLayout {
+@@ -1329,7 +1921,8 @@ impl TilingLayout {
                      orientation, sizes, ..
                  } = parent.data()
                  {
@@ -924,7 +924,7 @@ index 20e11b71..ef2b67c9 100644
                          // this group will be flattened
                          Some(RestoreTilingState {
                              parent: None,
-@@ -1467,7 +2060,14 @@ impl TilingLayout {
+@@ -1469,7 +2062,14 @@ impl TilingLayout {
              let group = tree.get_mut(&id).unwrap().data_mut();
              assert!(group.is_group());
  
@@ -940,7 +940,7 @@ index 20e11b71..ef2b67c9 100644
                  group.remove_window(position);
              } else {
                  trace!("Removing Group");
-@@ -2201,6 +2801,7 @@ impl TilingLayout {
+@@ -2192,6 +2792,7 @@ impl TilingLayout {
                      &mut tree,
                      window.clone(),
                      &self.output,
@@ -948,7 +948,7 @@ index 20e11b71..ef2b67c9 100644
                      Some(current_node),
                      None,
                      None,
-@@ -2357,10 +2958,11 @@ impl TilingLayout {
+@@ -2348,10 +2949,11 @@ impl TilingLayout {
      }
  
      pub fn animations_going(&self) -> bool {
@@ -961,7 +961,7 @@ index 20e11b71..ef2b67c9 100644
          let mut clients = HashMap::new();
          let mut ready_trees = 0;
          for (_, _, blocker) in self.queue.trees.iter().skip(1) {
-@@ -2496,6 +3098,13 @@ impl TilingLayout {
+@@ -2487,6 +3089,13 @@ impl TilingLayout {
                  if node_idx < total - 1 && edge.contains(ResizeEdge::RIGHT) {
                      return Some((group_id, node_idx, orientation));
                  }
@@ -975,7 +975,7 @@ index 20e11b71..ef2b67c9 100644
              } else {
                  if node_idx > 0 && edge.contains(ResizeEdge::TOP) {
                      return Some((group_id, node_idx - 1, orientation));
-@@ -2565,6 +3174,25 @@ impl TilingLayout {
+@@ -2556,6 +3165,25 @@ impl TilingLayout {
                      }
                  }
              }) else {
@@ -1001,7 +1001,7 @@ index 20e11b71..ef2b67c9 100644
                  node_id = group_id.clone();
                  continue;
              };
-@@ -2619,6 +3247,134 @@ impl TilingLayout {
+@@ -2610,6 +3238,134 @@ impl TilingLayout {
          true
      }
  
@@ -1136,7 +1136,7 @@ index 20e11b71..ef2b67c9 100644
      pub fn stacking_indicator(&self) -> Option<Rectangle<i32, Local>> {
          if let Some(TargetZone::WindowStack(_, geo)) =
              self.last_overview_hover.as_ref().map(|(_, zone)| zone)
-@@ -2791,6 +3547,7 @@ impl TilingLayout {
+@@ -2782,6 +3538,7 @@ impl TilingLayout {
                      &mut tree,
                      window.clone(),
                      &self.output,
@@ -1144,7 +1144,7 @@ index 20e11b71..ef2b67c9 100644
                      None,
                      None,
                      None,
-@@ -3000,7 +3757,7 @@ impl TilingLayout {
+@@ -2991,7 +3748,7 @@ impl TilingLayout {
          tree: &mut Tree<Data>,
          gaps: (i32, i32),
      ) -> Option<TilingBlocker> {
@@ -1153,7 +1153,7 @@ index 20e11b71..ef2b67c9 100644
              let mut configures = Vec::new();
  
              let (outer, inner) = gaps;
-@@ -3009,19 +3766,21 @@ impl TilingLayout {
+@@ -3000,19 +3757,21 @@ impl TilingLayout {
              geo.loc.y += outer;
              geo.size.w -= outer * 2;
              geo.size.h -= outer * 2;
@@ -1178,24 +1178,24 @@ index 20e11b71..ef2b67c9 100644
                      // RemoveBehavior::LiftChildren sadly does not what we want: lifting them into the same place.
                      // So we need to fix that manually..
                      let idx = node.parent().cloned().map(|parent_id| {
-@@ -3429,9 +4188,13 @@ impl TilingLayout {
-             overview.active_trigger(),
-             Some(Trigger::Pointer(_) | Trigger::Touch(_) | Trigger::Tool(_, _))
+@@ -3422,9 +4181,13 @@ impl TilingLayout {
          ) {
--            let non_exclusive_zone = layer_map_for_output(&self.output)
--                .non_exclusive_zone()
--                .as_local();
-+            let non_exclusive_zone = TilingLayout::strip_zone_for(
-+                tree,
-+                gaps.0,
-+                layer_map_for_output(&self.output)
-+                    .non_exclusive_zone()
-+                    .as_local(),
-+            );
-             let geometries = geometries_for_groupview(
-                 tree,
-                 Option::<&mut GlowRenderer>::None,
-@@ -4043,6 +4806,7 @@ impl TilingLayout {
+             return;
+         };
+-        let non_exclusive_zone = layer_map_for_output(&self.output)
+-            .non_exclusive_zone()
+-            .as_local();
++        let non_exclusive_zone = TilingLayout::strip_zone_for(
++            tree,
++            gaps.0,
++            layer_map_for_output(&self.output)
++                .non_exclusive_zone()
++                .as_local(),
++        );
+         let geometries = geometries_for_groupview(
+             tree,
+             Option::<&mut GlowRenderer>::None,
+@@ -3922,6 +4685,7 @@ impl TilingLayout {
      {
          let output_scale = self.output.current_scale().fractional_scale();
  
@@ -1203,7 +1203,7 @@ index 20e11b71..ef2b67c9 100644
          let (target_tree, duration, _) = if self.queue.animation_start.is_some() {
              self.queue
                  .trees
-@@ -4209,6 +4973,7 @@ impl TilingLayout {
+@@ -4088,6 +4852,7 @@ impl TilingLayout {
      {
          let output_scale = self.output.current_scale().fractional_scale();
  
@@ -1212,10 +1212,10 @@ index 20e11b71..ef2b67c9 100644
              self.queue
                  .trees
 diff --git a/src/shell/mod.rs b/src/shell/mod.rs
-index 108307b1..0951a4a7 100644
+index be53df4e..908983a9 100644
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
-@@ -1932,6 +1932,56 @@ impl Shell {
+@@ -1920,6 +1920,56 @@ impl Shell {
          self.workspaces.active_mut(output)
      }
  
@@ -1272,7 +1272,7 @@ index 108307b1..0951a4a7 100644
      /// get the parent output of the window which has keyboard focus (for a given seat)
      pub fn get_output_for_focus(&self, seat: &Seat<State>) -> Option<Output> {
          let mut focus_target = seat.get_keyboard().unwrap().current_focus()?;
-@@ -3038,14 +3088,41 @@ impl Shell {
+@@ -3042,14 +3092,41 @@ impl Shell {
                  Some((handle, parent_output, anchor))
              });
  
@@ -1319,7 +1319,7 @@ index 108307b1..0951a4a7 100644
              }
          };
  
-@@ -3172,6 +3249,7 @@ impl Shell {
+@@ -3176,6 +3253,7 @@ impl Shell {
              None
          } else if (workspace_output == seat.active_output() && active_handle == workspace_handle)
              || should_be_sticky
@@ -1327,7 +1327,7 @@ index 108307b1..0951a4a7 100644
          {
              // TODO: enforce focus stealing prevention by also checking the same rules as for the else case.
              Some(KeyboardFocusTarget::from(mapped.clone()))
-@@ -4803,6 +4881,37 @@ impl Shell {
+@@ -4807,6 +4885,37 @@ impl Shell {
          Some((grab, Focus::Clear))
      }
  
